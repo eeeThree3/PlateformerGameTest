@@ -79,7 +79,7 @@ public class PlayerAttack : MonoBehaviour
     {
         if (playerDash != null && playerDash.IsDashing)
         {
-            return; // 대시 중엔 공격 입력 자체를 무시
+            return;
         }
         
         if (!isAttacking && attackRecoveryRoutine == null)
@@ -90,7 +90,6 @@ public class PlayerAttack : MonoBehaviour
         {
             queuedInput = true;
         }
-        // isAttacking이면서 윈도우가 안 열렸으면 그냥 무시 (씹힘)
     }
 
     private void StartAttack()
@@ -114,19 +113,17 @@ public class PlayerAttack : MonoBehaviour
         comboWindowOpen = false;
         queuedInput = false;
 
-        comboStep = (comboStep % maxCombo) + 1; // 1 -> 2 -> 3 -> 1 ...
+        comboStep = (comboStep % maxCombo) + 1;
         attackDirection = facingRight ? 1 : -1;
 
         OnAttackTriggered?.Invoke(comboStep);
     }
 
-    // Animation Event로 "이제 다음 입력 받아도 됨" 시점에 호출됨
     private void HandleComboWindowOpen()
     {
         comboWindowOpen = true;
     }
 
-    // Animation Event로 "애니메이션 다 끝남" 시점에 호출됨
     private void HandleAttackAnimationEnd()
     {
         isAttacking = false;
@@ -156,9 +153,6 @@ public class PlayerAttack : MonoBehaviour
         comboStep = 0;
     }
 
-    // 이건 Animation Event로 데미지 타이밍에 직접 호출해도 되고,
-    // 여기 comboStep 값으로 데미지/판정범위를 다르게 줄 수 있음
-    
     public void DealDamage()
 {
     if (attackPoint == null)
@@ -182,10 +176,8 @@ public class PlayerAttack : MonoBehaviour
     foreach (Collider2D hit in hits)
     {
         IDamageable damageable = hit.GetComponentInParent<IDamageable>();
-        if (damageable != null && damagedTargets.Add(damageable))
+        if (DamageUtility.TryApplyDamage(damageable, damage, damagedTargets))
         {
-            damageable.TakeDamage(damage); // IDamageable도 float 받으니 int->float 자동 변환됨
-
             if (hitEffect != null)
                 hitEffect.SpawnAt(hit.bounds.center);
         }

@@ -131,13 +131,12 @@ public class PlayerMove : MonoBehaviour
         if (playerAttack != null && playerAttack.IsAttacking) return;
         if (playerDash != null && playerDash.IsDashing) return;
         if (playerStat != null && playerStat.IsHitStunned) return;
-        // 원본 코드의 "context.performed && IsGrounded()" 조건을 그대로 유지
         if (IsGrounded())
         {
             isJumping = true;
             rb.gravityScale = defaultGravity;
             rb.AddForce(Vector2.up * jumpForce, ForceMode2D.Impulse);
-            JumpingChanged?.Invoke(true); // 원본처럼 점프 시작 즉시 알림
+            JumpingChanged?.Invoke(true);
         }
     }
 
@@ -213,7 +212,6 @@ public class PlayerMove : MonoBehaviour
 
         wasMovingOnSlope = applySlope;
 
-        // 값이 바뀔 때만 이벤트 발생 (SetBool을 매 프레임 같은 값으로 불러도 결과는 동일하므로 동작은 원본과 같음)
         bool isWalking = Mathf.Abs(rb.linearVelocity.x) > 0.1f;
         if (isWalking != lastWalking)
         {

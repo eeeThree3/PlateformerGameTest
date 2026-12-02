@@ -105,8 +105,6 @@ public class PlayerAnimator : MonoBehaviour
 
     private void HandleAttackTriggered(int comboIndex)
     {
-        // Animator에 int 파라미터 "ComboIndex"와 트리거 "Attack"을 만들어두고
-        // Any State -> Attack 전환 조건에서 ComboIndex 값으로 콤보별 애니메이션을 분기하면 됨
         anim.SetInteger("ComboIndex", comboIndex);
         anim.SetTrigger("Attack");
     }

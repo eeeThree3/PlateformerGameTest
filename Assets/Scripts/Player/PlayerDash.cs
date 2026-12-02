@@ -47,7 +47,7 @@ public class PlayerDash : MonoBehaviour
             inputHandler = GetComponent<PlayerInputHandler>();
         }
 
-        if (playerAttack == null)   // 추가
+        if (playerAttack == null)
         {
             playerAttack = GetComponent<PlayerAttack>();
         }

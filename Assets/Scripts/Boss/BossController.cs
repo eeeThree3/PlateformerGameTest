@@ -15,7 +15,8 @@ public class BossController : MonoBehaviour
         Strike,
         UnderSlash,
         UnderPunch,
-        LightConcentration
+        LightConcentration,
+        JumpStrike
     }
 
     private enum AttackPatternRange
@@ -38,7 +39,8 @@ public class BossController : MonoBehaviour
         new AttackPatternWeight { pattern = AttackPattern.Strike, baseWeight = 1f },
         new AttackPatternWeight { pattern = AttackPattern.UnderSlash, baseWeight = 1f },
         new AttackPatternWeight { pattern = AttackPattern.UnderPunch, baseWeight = 1f },
-        new AttackPatternWeight { pattern = AttackPattern.LightConcentration, baseWeight = 1f }
+        new AttackPatternWeight { pattern = AttackPattern.LightConcentration, baseWeight = 1f },
+        new AttackPatternWeight { pattern = AttackPattern.JumpStrike, baseWeight = 1f }
     };
 
     private const int lightConcentrationMinStarCount = 4;
@@ -56,6 +58,8 @@ public class BossController : MonoBehaviour
     [SerializeField] private SpriteRenderer bossSpriteRenderer;
     [SerializeField] private GameObject underSlashEffectObject;
     [SerializeField] private Sprite lightStarEffectSprite;
+    [SerializeField] private GameObject jumpStrikeEffect1;
+    [SerializeField] private GameObject jumpStrikeEffect2;
     [SerializeField] private Transform bossWallLeft;
     [SerializeField] private Transform bossWallRight;
 
@@ -133,6 +137,14 @@ public class BossController : MonoBehaviour
     [SerializeField, Min(0.01f)] private float lightConcentrationTelegraphRadius = 1f;
     [SerializeField, Min(0.01f)] private float lightConcentrationTelegraphWidth = 0.05f;
 
+    [Header("Jump Strike")]
+    [SerializeField] private string jumpStrikeAnimation = "BossJumpStrike";
+    [SerializeField, Min(0.01f)] private float jumpStrikeHeight = 5f;
+    [SerializeField, Min(0f)] private float jumpStrikeInterval = 0.5f;
+    [SerializeField, Min(0f)] private float jumpStrikeDamage = 10f;
+    [SerializeField, Min(0f)] private float jumpStrikeEffect2GroundOffset = 0.1f;
+    [SerializeField, Min(0.01f)] private float jumpStrikeEffect2FadeDuration = 0.4f;
+
     private struct PlayerPositionSample
     {
         public float time;
@@ -156,6 +168,11 @@ public class BossController : MonoBehaviour
     private bool underSlashEventTriggered;
     private bool isUnderPunchPatternPlaying;
     private bool underPunchEventTriggered;
+    private bool isJumpStrikePatternPlaying;
+    private bool jumpStrikeEventTriggered;
+    private float jumpStrikeTargetX;
+    private float jumpStrikeGroundY;
+    private Vector3 jumpStrikeStartPosition;
     private bool shouldChooseRangedAfterUnderPunch;
     private AttackPattern lastPhaseOnePattern;
     private bool hasLastPhaseOnePattern;
@@ -183,7 +200,7 @@ public class BossController : MonoBehaviour
         cameraFollow = FindAnyObjectByType<MainCameraFollow>();
         if (playerTransform == null)
         {
-            PlayerStat player = FindAnyObjectByType<PlayerStat>();
+            PlayerStat player = PlayerStat.FindAnyInScene();
             if (player != null) playerTransform = player.transform;
         }
 
@@ -229,6 +246,9 @@ public class BossController : MonoBehaviour
     {
         if (battleRoutine != null)
             StopCoroutine(battleRoutine);
+
+        isJumpStrikePatternPlaying = false;
+        jumpStrikeEventTriggered = false;
 
         if (underPunchRingRoutine != null)
             StopCoroutine(underPunchRingRoutine);
@@ -349,6 +369,9 @@ public class BossController : MonoBehaviour
             case AttackPattern.LightConcentration:
                 yield return ExecuteLightConcentrationPattern();
                 break;
+            case AttackPattern.JumpStrike:
+                yield return ExecuteJumpStrikePattern();
+                break;
         }
     }
 
@@ -460,6 +483,7 @@ public class BossController : MonoBehaviour
                 return AttackPatternRange.Close;
             case AttackPattern.UnderSlash:
             case AttackPattern.LightConcentration:
+            case AttackPattern.JumpStrike:
                 return AttackPatternRange.Ranged;
             default:
                 Debug.LogError($"Boss attack pattern '{pattern}' has no range classification.", this);
@@ -761,6 +785,88 @@ public class BossController : MonoBehaviour
 
         shouldChooseRangedAfterUnderPunch = !isDead && !isCutscenePlaying &&
             Random.value < underPunchRangedFollowUpChance;
+    }
+
+    private IEnumerator ExecuteJumpStrikePattern()
+    {
+        if (playerTransform == null)
+        {
+            Debug.LogError("Jump strike requires a player reference.", this);
+            yield break;
+        }
+
+        if (animator == null || string.IsNullOrEmpty(jumpStrikeAnimation) ||
+            !animator.HasState(0, Animator.StringToHash($"Base Layer.{jumpStrikeAnimation}")))
+        {
+            Debug.LogError($"Boss jump-strike animation state '{jumpStrikeAnimation}' is missing.", this);
+            yield break;
+        }
+
+        if (!TryGetArenaBounds(out Bounds arenaBounds))
+        {
+            Debug.LogError("Boss jump strike requires an active collider on the Ground layer.", this);
+            yield break;
+        }
+
+        isAttackPatternPlaying = true;
+        isJumpStrikePatternPlaying = true;
+        int strikeCount = Random.Range(3, 6);
+
+        for (int strike = 0; strike < strikeCount; strike++)
+        {
+            if (isDead || isCutscenePlaying || playerTransform == null)
+                break;
+
+            Vector3 targetPosition = playerTransform.position;
+            if (!TryGetGroundY(targetPosition.x, arenaBounds, out jumpStrikeGroundY))
+            {
+                Debug.LogError("Could not find the ground below the jump-strike target.", this);
+                break;
+            }
+
+            jumpStrikeTargetX = targetPosition.x;
+            jumpStrikeStartPosition = new Vector3(
+                jumpStrikeTargetX,
+                targetPosition.y + jumpStrikeHeight,
+                transform.position.z);
+
+            isFacingLeft = jumpStrikeTargetX < transform.position.x;
+            ApplyFacingDirection();
+            transform.position = jumpStrikeStartPosition;
+            previousPosition = transform.position;
+            jumpStrikeEventTriggered = false;
+            animator.Play(jumpStrikeAnimation, 0, 0f);
+
+            while (!jumpStrikeEventTriggered && !isDead && !isCutscenePlaying)
+                yield return null;
+
+            if (isDead || isCutscenePlaying)
+                break;
+
+            while (!isDead && !isCutscenePlaying)
+            {
+                AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
+                if (stateInfo.IsName(jumpStrikeAnimation) && stateInfo.normalizedTime >= 1f)
+                    break;
+
+                yield return null;
+            }
+
+            if (isDead || isCutscenePlaying)
+                break;
+
+            if (strike < strikeCount - 1)
+                yield return new WaitForSeconds(jumpStrikeInterval);
+        }
+
+        isJumpStrikePatternPlaying = false;
+        isAttackPatternPlaying = false;
+
+        if (!isDead && !isCutscenePlaying)
+        {
+            animator.Play("BossIdle", 0, 0f);
+            FacePlayer();
+        }
     }
 
     private void RecordPlayerPosition()
@@ -1162,15 +1268,15 @@ public class BossController : MonoBehaviour
                 continue;
 
             PlayerStat player = hit.GetComponentInParent<PlayerStat>();
-            if (player == null || !damagedPlayers.Add(player))
+            if (player == null)
                 continue;
 
-            player.TakeDamage(underPunchDamage);
+            DamageUtility.TryApplyDamage(player, underPunchDamage, damagedPlayers);
         }
 
         PlayerStat targetPlayer = playerTransform != null
             ? playerTransform.GetComponentInParent<PlayerStat>()
-            : FindAnyObjectByType<PlayerStat>();
+            : PlayerStat.FindAnyInScene();
         if (targetPlayer != null)
         {
             float horizontalOffset = targetPlayer.transform.position.x - transform.position.x;
@@ -1183,6 +1289,135 @@ public class BossController : MonoBehaviour
                 Vector2.right * horizontalDirection * underPunchKnockbackImpulse,
                 playerRigidbody);
         }
+    }
+
+    public void BossJumpStrikeHit()
+    {
+        if (isDead || isCutscenePlaying || !isJumpStrikePatternPlaying || jumpStrikeEventTriggered)
+            return;
+
+        jumpStrikeEventTriggered = true;
+        LandOnGround(jumpStrikeTargetX, jumpStrikeGroundY);
+        DamageJumpStrikeTarget();
+
+        Vector3 landingPosition = transform.position;
+        Vector3 effectPosition = (jumpStrikeStartPosition + landingPosition) * 0.5f;
+        SpawnJumpStrikeEffect1(effectPosition);
+        SpawnJumpStrikeEffect2(new Vector3(
+            jumpStrikeTargetX,
+            jumpStrikeGroundY + jumpStrikeEffect2GroundOffset,
+            transform.position.z));
+    }
+
+    private void DamageJumpStrikeTarget()
+    {
+        PlayerStat targetPlayer = playerTransform != null
+            ? playerTransform.GetComponentInParent<PlayerStat>()
+            : PlayerStat.FindAnyInScene();
+
+        if (targetPlayer != null)
+            targetPlayer.TakeDamage(jumpStrikeDamage);
+    }
+
+    private void SpawnJumpStrikeEffect1(Vector3 position)
+    {
+        if (jumpStrikeEffect1 == null)
+        {
+            Debug.LogError("JumpStrikeEffect1 reference is missing.", this);
+            return;
+        }
+
+        GameObject effectObject = Instantiate(
+            jumpStrikeEffect1,
+            position,
+            jumpStrikeEffect1.transform.rotation);
+        effectObject.SetActive(true);
+
+        Animator effectAnimator = effectObject.GetComponent<Animator>();
+        if (effectAnimator == null ||
+            !effectAnimator.HasState(0, Animator.StringToHash("Base Layer.JumpStrikeEffect")))
+        {
+            Debug.LogError("JumpStrikeEffect1 requires the JumpStrikeEffect animation state.", effectObject);
+            Destroy(effectObject);
+            return;
+        }
+
+        SpriteRenderer effectRenderer = effectObject.GetComponent<SpriteRenderer>();
+        if (effectRenderer != null && bossSpriteRenderer != null)
+        {
+            effectRenderer.sortingLayerID = bossSpriteRenderer.sortingLayerID;
+            effectRenderer.sortingOrder = bossSpriteRenderer.sortingOrder + 1;
+        }
+
+        effectAnimator.Play("JumpStrikeEffect", 0, 0f);
+        StartCoroutine(DestroyJumpStrikeEffectAfterAnimation(effectAnimator));
+    }
+
+    private IEnumerator DestroyJumpStrikeEffectAfterAnimation(Animator effectAnimator)
+    {
+        while (effectAnimator != null)
+        {
+            AnimatorStateInfo stateInfo = effectAnimator.GetCurrentAnimatorStateInfo(0);
+            if (stateInfo.IsName("JumpStrikeEffect") && stateInfo.normalizedTime >= 1f)
+                break;
+
+            yield return null;
+        }
+
+        if (effectAnimator != null)
+            Destroy(effectAnimator.gameObject);
+    }
+
+    private void SpawnJumpStrikeEffect2(Vector3 position)
+    {
+        if (jumpStrikeEffect2 == null)
+        {
+            Debug.LogError("JumpStrikeEffect2 reference is missing.", this);
+            return;
+        }
+
+        GameObject effectObject = Instantiate(
+            jumpStrikeEffect2,
+            position,
+            jumpStrikeEffect2.transform.rotation);
+        effectObject.SetActive(true);
+
+        SpriteRenderer effectRenderer = effectObject.GetComponent<SpriteRenderer>();
+        if (effectRenderer == null)
+        {
+            Debug.LogError("JumpStrikeEffect2 requires a SpriteRenderer.", effectObject);
+            Destroy(effectObject);
+            return;
+        }
+
+        if (bossSpriteRenderer != null)
+        {
+            effectRenderer.sortingLayerID = bossSpriteRenderer.sortingLayerID;
+            effectRenderer.sortingOrder = bossSpriteRenderer.sortingOrder + 1;
+        }
+
+        StartCoroutine(FadeAndDestroyJumpStrikeEffect2(effectObject, effectRenderer));
+    }
+
+    private IEnumerator FadeAndDestroyJumpStrikeEffect2(
+        GameObject effectObject,
+        SpriteRenderer effectRenderer)
+    {
+        Color originalColor = effectRenderer.color;
+        float duration = Mathf.Max(0.01f, jumpStrikeEffect2FadeDuration);
+        float elapsed = 0f;
+
+        while (elapsed < duration && effectRenderer != null)
+        {
+            Color color = originalColor;
+            color.a *= 1f - elapsed / duration;
+            effectRenderer.color = color;
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        if (effectObject != null)
+            Destroy(effectObject);
     }
 
     private void ShowUnderPunchRing(Vector2 center)
@@ -1496,8 +1731,7 @@ public class BossController : MonoBehaviour
             return;
 
         IDamageable damageable = hit.GetComponentInParent<IDamageable>();
-        if (damageable != null && damagedTargets.Add(damageable))
-            damageable.TakeDamage(damage);
+        DamageUtility.TryApplyDamage(damageable, damage, damagedTargets);
     }
 
     private void PlayNormalAttackAnimation()
@@ -1654,7 +1888,7 @@ public class BossController : MonoBehaviour
 
     private void FindPlayer()
     {
-        PlayerStat player = FindAnyObjectByType<PlayerStat>();
+        PlayerStat player = PlayerStat.FindAnyInScene();
         if (player != null) playerTransform = player.transform;
     }
 
@@ -1677,6 +1911,8 @@ public class BossController : MonoBehaviour
     public void StopBattle()
     {
         isDead = true;
+        isJumpStrikePatternPlaying = false;
+        jumpStrikeEventTriggered = false;
         if (battleRoutine != null)
             StopCoroutine(battleRoutine);
         ClearLightConcentrationVisuals();
@@ -1691,6 +1927,8 @@ public class BossController : MonoBehaviour
         normalAttackEventTriggered = false;
         isUnderPunchPatternPlaying = false;
         underPunchEventTriggered = false;
+        isJumpStrikePatternPlaying = false;
+        jumpStrikeEventTriggered = false;
         if (battleRoutine != null)
         {
             StopCoroutine(battleRoutine);

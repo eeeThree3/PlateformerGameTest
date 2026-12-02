@@ -371,7 +371,7 @@ GameObject:
   - component: {fileID: 181782971}
   - component: {fileID: 181782970}
   m_Layer: 0
-  m_Name: JumpStrikeEffect2_0
+  m_Name: JumpStrikeEffect2
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -447,7 +447,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 3, y: 3, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -3075,6 +3075,8 @@ MonoBehaviour:
     baseWeight: 1
   - pattern: 4
     baseWeight: 1
+  - pattern: 5
+    baseWeight: 1
   animator: {fileID: 0}
   bossAnimation: {fileID: 0}
   bossStat: {fileID: 0}
@@ -3083,6 +3085,8 @@ MonoBehaviour:
   bossSpriteRenderer: {fileID: 1074128285}
   underSlashEffectObject: {fileID: 3881293141}
   lightStarEffectSprite: {fileID: -445368916, guid: b19507e07dc0a7e4392bbf7f5338d84d, type: 3}
+  jumpStrikeEffect1: {fileID: 1217020575}
+  jumpStrikeEffect2: {fileID: 181782969}
   bossWallLeft: {fileID: 595494967}
   bossWallRight: {fileID: 1223421500}
   wallLayer:
@@ -3149,6 +3153,12 @@ MonoBehaviour:
   lightConcentrationTelegraphDuration: 0.3
   lightConcentrationTelegraphRadius: 1
   lightConcentrationTelegraphWidth: 0.05
+  jumpStrikeAnimation: BossJumpStrike
+  jumpStrikeHeight: 5
+  jumpStrikeInterval: 0.5
+  jumpStrikeDamage: 15
+  jumpStrikeEffect2GroundOffset: 0.1
+  jumpStrikeEffect2FadeDuration: 0.4
 --- !u!1 &1119554845
 GameObject:
   m_ObjectHideFlags: 0
@@ -3586,7 +3596,7 @@ GameObject:
   - component: {fileID: 1217020577}
   - component: {fileID: 1217020576}
   m_Layer: 0
-  m_Name: JumpStrikeEffect_0
+  m_Name: JumpStrikeEffect1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -3684,7 +3694,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 2, y: 4, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}

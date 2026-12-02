@@ -6,13 +6,13 @@ public class GameOverUI : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] private PlayerStat playerStat;
-    [SerializeField] private GameObject gameOverPanel; // 재시작 버튼이 들어있는 UI 패널
+    [SerializeField] private GameObject gameOverPanel;
     [SerializeField] private Button restartButton;
 
     private void Awake()
     {
         if (playerStat == null)
-            playerStat = FindAnyObjectByType<PlayerStat>();
+            playerStat = PlayerStat.FindAnyInScene();
 
         if (restartButton == null && gameOverPanel != null)
             restartButton = gameOverPanel.GetComponentInChildren<Button>(true);
@@ -55,12 +55,12 @@ public class GameOverUI : MonoBehaviour
             gameOverPanel.SetActive(true);
         }
 
-        Time.timeScale = 0f; // 게임 정지 (Update 기반 로직도 모두 멈춤)
+        Time.timeScale = 0f;
     }
 
     public void OnClickRestart()
     {
-        Time.timeScale = 1f; // 다음 씬에서 정상 동작하도록 timeScale 복구는 필수
+        Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }

@@ -17,7 +17,7 @@ public class PlayerStat : MonoBehaviour, IDamageable
     [SerializeField] private int attackPower = 10;
 
     [Header("Hit Stun")]
-    [SerializeField] private float hitStunDuration = 0.3f; // 피격 시 경직 지속 시간
+    [SerializeField] private float hitStunDuration = 0.3f;
 
     private PlayerDash playerDash;
     private PlayerInputHandler inputHandler;
@@ -36,14 +36,17 @@ public class PlayerStat : MonoBehaviour, IDamageable
         isSelfHealing && !IsDead && currentHealth < maxHealth && selfHealUses < MaxSelfHealUses;
     private int selfHealUses;
 
-    // 이동/공격 스크립트에서 이 값을 체크해서 경직 중엔 입력을 무시하도록 연동해주세요.
-    // 예) if (playerStat.IsHitStunned) return;  (Update()나 Move() 맨 앞)
+    public static PlayerStat FindAnyInScene()
+    {
+        return FindAnyObjectByType<PlayerStat>();
+    }
+
     public bool IsHitStunned { get; private set; }
 
-    public event Action<int, int> HealthChanged;   // (currentHealth, maxHealth)
-    public event Action<int> AttackPowerChanged;   // (attackPower)
+    public event Action<int, int> HealthChanged;
+    public event Action<int> AttackPowerChanged;
     public event Action Died;
-    public event Action<float> HitStunStarted;     // (경직 시간) - 넉백/피격 이펙트 등에서 구독
+    public event Action<float> HitStunStarted;
     public event Action HitStunEnded;
 
     private Coroutine stunRoutine;

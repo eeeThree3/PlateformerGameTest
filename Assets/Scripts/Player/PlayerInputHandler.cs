@@ -2,9 +2,6 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// 이름을 PlayerInput이 아니라 PlayerInputHandler로 지은 이유:
-// UnityEngine.InputSystem 패키지에 이미 "PlayerInput"이라는 컴포넌트가 있어서
-// 이름이 겹치면 GetComponent<PlayerInput>() 호출 시 헷갈릴 수 있음.
 public class PlayerInputHandler : MonoBehaviour
 {
     public Vector2 MoveInput { get; private set; } = Vector2.zero;
@@ -14,7 +11,6 @@ public class PlayerInputHandler : MonoBehaviour
     private InputAction dashAction;
     private InputAction selfHealAction;
 
-    // 다른 스크립트는 이 이벤트만 구독하면 됨. PlayerMove/PlayerAnimator를 전혀 몰라도 됨.
     public event Action<Vector2> MoveInputChanged;
     public event Action JumpPressed;
     public event Action DashPressed;
@@ -167,7 +163,6 @@ public class PlayerInputHandler : MonoBehaviour
         RaiseDashPressed();
     }
 
-    // Unity PlayerInput 컴포넌트(Send Messages 또는 Invoke Unity Events)가 호출
     public void OnMove(InputAction.CallbackContext context)
     {
         MoveInput = context.ReadValue<Vector2>();

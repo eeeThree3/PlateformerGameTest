@@ -6,7 +6,7 @@ public class EnemyAnimator : MonoBehaviour
     [SerializeField] private Animator anim;
     [SerializeField] private EnemyStat enemyStat;
     [SerializeField] private EnemyAttack enemyAttack;
-    [SerializeField] private Collider2D bodyCollider; // 사망 시 충돌 꺼주기용 (선택)
+    [SerializeField] private Collider2D bodyCollider;
 
     private void Awake()
     {
@@ -54,7 +54,7 @@ public class EnemyAnimator : MonoBehaviour
 
         if (bodyCollider != null)
         {
-            bodyCollider.enabled = false; // 죽는 순간 더는 맞지도, 부딪히지도 않게
+            bodyCollider.enabled = false;
         }
     }
 
