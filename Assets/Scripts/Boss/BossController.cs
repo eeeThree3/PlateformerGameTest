@@ -18,6 +18,12 @@ public class BossController : MonoBehaviour
         LightConcentration
     }
 
+    private enum AttackPatternRange
+    {
+        Close,
+        Ranged
+    }
+
     [System.Serializable]
     private struct AttackPatternWeight
     {
@@ -39,6 +45,8 @@ public class BossController : MonoBehaviour
     private const int lightConcentrationMaxStarCount = 6;
     private const int lightConcentrationMinShotCount = 3;
     private const int lightConcentrationMaxShotCount = 5;
+    private const float underPunchRangedFollowUpChance = 0.5f;
+    private const float immediatePatternFollowUpChance = 0.2f;
     [Header("References")]
     [SerializeField] private Animator animator;
     [SerializeField] private BossAnimation bossAnimation;
@@ -148,6 +156,7 @@ public class BossController : MonoBehaviour
     private bool underSlashEventTriggered;
     private bool isUnderPunchPatternPlaying;
     private bool underPunchEventTriggered;
+    private bool shouldChooseRangedAfterUnderPunch;
     private AttackPattern lastPhaseOnePattern;
     private bool hasLastPhaseOnePattern;
     private Vector3 previousPosition;
@@ -244,6 +253,8 @@ public class BossController : MonoBehaviour
     private IEnumerator BattleRoutine()
     {
         yield return new WaitForSeconds(battleStartDelay);
+        bool hasScheduledPattern = false;
+        AttackPattern scheduledPattern = default;
 
         while (!isDead && !isCutscenePlaying)
         {
@@ -254,34 +265,70 @@ public class BossController : MonoBehaviour
                 continue;
             }
 
-            yield return ExecuteCurrentPhase();
+            if (!hasScheduledPattern)
+            {
+                if (!TryChoosePhaseOnePattern(out scheduledPattern))
+                {
+                    Debug.LogError("No phase one attack patterns have a positive weight.", this);
+                    yield return WaitBetweenPatterns();
+                    continue;
+                }
+
+                hasScheduledPattern = true;
+            }
+
+            yield return ExecuteCurrentPhase(scheduledPattern);
+            if (isDead || isCutscenePlaying)
+                break;
+
             FacePlayer();
-            yield return new WaitForSeconds(idleAfterAttack);
-            float remainingInterval = Random.Range(minPatternInterval, maxPatternInterval) - idleAfterAttack;
-            remainingInterval = Mathf.Max(0f, remainingInterval);
-            float moveDuration = Mathf.Min(remainingInterval, betweenPatternMoveDuration);
-            yield return MoveBetweenPatterns(moveDuration);
-            yield return new WaitForSeconds(remainingInterval - moveDuration);
+            bool chooseRangedFollowUp = scheduledPattern == AttackPattern.UnderPunch
+                && shouldChooseRangedAfterUnderPunch;
+            shouldChooseRangedAfterUnderPunch = false;
+
+            if (chooseRangedFollowUp &&
+                TryChooseRangedPhaseOnePattern(out scheduledPattern))
+            {
+                hasScheduledPattern = true;
+            }
+            else
+            {
+                if (chooseRangedFollowUp)
+                    Debug.LogError("No ranged phase one attack patterns have a positive weight.", this);
+
+                hasScheduledPattern = TryChoosePhaseOnePattern(out scheduledPattern);
+                if (!hasScheduledPattern)
+                    Debug.LogError("No phase one attack patterns have a positive weight.", this);
+            }
+
+            if (!hasScheduledPattern || Random.value >= immediatePatternFollowUpChance)
+                yield return WaitBetweenPatterns();
         }
     }
 
-    private IEnumerator ExecuteCurrentPhase()
+    private IEnumerator WaitBetweenPatterns()
+    {
+        yield return new WaitForSeconds(idleAfterAttack);
+        float remainingInterval = Random.Range(minPatternInterval, maxPatternInterval) - idleAfterAttack;
+        remainingInterval = Mathf.Max(0f, remainingInterval);
+        float moveDuration = Mathf.Min(remainingInterval, betweenPatternMoveDuration);
+        yield return MoveBetweenPatterns(moveDuration);
+        yield return new WaitForSeconds(remainingInterval - moveDuration);
+    }
+
+    private IEnumerator ExecuteCurrentPhase(AttackPattern pattern)
     {
         switch (currentPhase)
         {
             case BossPhase.PhaseOne:
-                yield return ExecutePhaseOnePattern();
+                yield return ExecutePhaseOnePattern(pattern);
                 break;
         }
     }
 
-    private IEnumerator ExecutePhaseOnePattern()
+    private IEnumerator ExecutePhaseOnePattern(AttackPattern pattern)
     {
-        if (!TryChoosePhaseOnePattern(out AttackPattern pattern))
-        {
-            Debug.LogError("No phase one attack patterns have a positive weight.", this);
-            yield break;
-        }
+        shouldChooseRangedAfterUnderPunch = false;
 
         switch (pattern)
         {
@@ -305,12 +352,22 @@ public class BossController : MonoBehaviour
 
     private bool TryChoosePhaseOnePattern(out AttackPattern selectedPattern)
     {
+        return TryChoosePhaseOnePattern(false, out selectedPattern);
+    }
+
+    private bool TryChooseRangedPhaseOnePattern(out AttackPattern selectedPattern)
+    {
+        return TryChoosePhaseOnePattern(true, out selectedPattern);
+    }
+
+    private bool TryChoosePhaseOnePattern(bool rangedOnly, out AttackPattern selectedPattern)
+    {
         bool excludeLastPattern = hasLastPhaseOnePattern;
-        float totalWeight = GetTotalPhaseOnePatternWeight(excludeLastPattern);
+        float totalWeight = GetTotalPhaseOnePatternWeight(excludeLastPattern, rangedOnly);
         if (totalWeight <= 0f && excludeLastPattern)
         {
             excludeLastPattern = false;
-            totalWeight = GetTotalPhaseOnePatternWeight(excludeLastPattern);
+            totalWeight = GetTotalPhaseOnePatternWeight(excludeLastPattern, rangedOnly);
         }
 
         if (totalWeight <= 0f)
@@ -323,7 +380,7 @@ public class BossController : MonoBehaviour
         AttackPattern fallbackPattern = default;
         foreach (AttackPatternWeight patternWeight in phaseOnePatternWeights)
         {
-            float weight = GetPhaseOnePatternWeight(patternWeight, excludeLastPattern);
+            float weight = GetPhaseOnePatternWeight(patternWeight, excludeLastPattern, rangedOnly);
             if (weight <= 0f)
                 continue;
 
@@ -345,21 +402,27 @@ public class BossController : MonoBehaviour
         return true;
     }
 
-    private float GetTotalPhaseOnePatternWeight(bool excludeLastPattern)
+    private float GetTotalPhaseOnePatternWeight(bool excludeLastPattern, bool rangedOnly)
     {
         if (phaseOnePatternWeights == null)
             return 0f;
 
         float totalWeight = 0f;
         foreach (AttackPatternWeight patternWeight in phaseOnePatternWeights)
-            totalWeight += GetPhaseOnePatternWeight(patternWeight, excludeLastPattern);
+            totalWeight += GetPhaseOnePatternWeight(patternWeight, excludeLastPattern, rangedOnly);
 
         return totalWeight;
     }
 
-    private float GetPhaseOnePatternWeight(AttackPatternWeight patternWeight, bool excludeLastPattern)
+    private float GetPhaseOnePatternWeight(
+        AttackPatternWeight patternWeight,
+        bool excludeLastPattern,
+        bool rangedOnly)
     {
         if (excludeLastPattern && patternWeight.pattern == lastPhaseOnePattern)
+            return 0f;
+
+        if (rangedOnly && GetAttackPatternRange(patternWeight.pattern) != AttackPatternRange.Ranged)
             return 0f;
 
         return Mathf.Max(0f, patternWeight.baseWeight) *
@@ -373,11 +436,7 @@ public class BossController : MonoBehaviour
 
         bool playerIsNear = Mathf.Abs(playerTransform.position.x - transform.position.x)
             <= patternDistanceThreshold;
-        bool isClosePattern = pattern == AttackPattern.NormalAttack
-            || pattern == AttackPattern.Strike
-            || pattern == AttackPattern.UnderPunch;
-
-        if (isClosePattern)
+        if (GetAttackPatternRange(pattern) == AttackPatternRange.Close)
         {
             return playerIsNear
                 ? closePatternNearDistanceMultiplier
@@ -387,6 +446,23 @@ public class BossController : MonoBehaviour
         return playerIsNear
             ? distantPatternNearDistanceMultiplier
             : distantPatternFarDistanceMultiplier;
+    }
+
+    private AttackPatternRange GetAttackPatternRange(AttackPattern pattern)
+    {
+        switch (pattern)
+        {
+            case AttackPattern.NormalAttack:
+            case AttackPattern.Strike:
+            case AttackPattern.UnderPunch:
+                return AttackPatternRange.Close;
+            case AttackPattern.UnderSlash:
+            case AttackPattern.LightConcentration:
+                return AttackPatternRange.Ranged;
+            default:
+                Debug.LogError($"Boss attack pattern '{pattern}' has no range classification.", this);
+                return AttackPatternRange.Close;
+        }
     }
 
     private IEnumerator ExecuteNormalAttackPattern()
@@ -680,6 +756,9 @@ public class BossController : MonoBehaviour
         isUnderPunchPatternPlaying = false;
         isAttackPatternPlaying = false;
         FacePlayer();
+
+        shouldChooseRangedAfterUnderPunch = !isDead && !isCutscenePlaying &&
+            Random.value < underPunchRangedFollowUpChance;
     }
 
     private void RecordPlayerPosition()
