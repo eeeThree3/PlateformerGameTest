@@ -286,8 +286,9 @@ public class BossController : MonoBehaviour
                 && shouldChooseRangedAfterUnderPunch;
             shouldChooseRangedAfterUnderPunch = false;
 
-            if (chooseRangedFollowUp &&
-                TryChooseRangedPhaseOnePattern(out scheduledPattern))
+            bool hasRangedFollowUp = chooseRangedFollowUp &&
+                TryChooseRangedPhaseOnePattern(out scheduledPattern);
+            if (hasRangedFollowUp)
             {
                 hasScheduledPattern = true;
             }
@@ -301,7 +302,8 @@ public class BossController : MonoBehaviour
                     Debug.LogError("No phase one attack patterns have a positive weight.", this);
             }
 
-            if (!hasScheduledPattern || Random.value >= immediatePatternFollowUpChance)
+            if (!hasScheduledPattern ||
+                (!hasRangedFollowUp && Random.value >= immediatePatternFollowUpChance))
                 yield return WaitBetweenPatterns();
         }
     }
